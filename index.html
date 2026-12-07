@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Guess</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="wrapper">
+    <header class="site-header">
+      <div class="brand">
+        <span class="brand-icon">&#9654;</span>
+        <span class="brand-name">MovieGuess</span>
+      </div>
+    </header>
+
+    <main class="hero-section">
+      <div class="hero-slides" id="hero-slides">
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/8rpDcsfLJypbO6vREc0547VKqEv.jpg');"></div>
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/xOMo8BRK7PfcJv9JCnx7s5hj0PX.jpg');"></div>
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/14QbnygCuTO0vl7CAFmPf1fgZfV.jpg');"></div>
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/rAiYTfKGqDCRIIqo664sY9XZIvQ.jpg');"></div>
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/nMKdUUepR0i5zn0y1T4CsSB5chy.jpg');"></div>
+        <div class="hero-slide" style="background-image: url('https://image.tmdb.org/t/p/original/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg');"></div>
+      </div>
+
+      <div class="hero-vignette"></div>
+
+      <div class="hero-inner">
+        <p class="eyebrow">SCENE CHALLENGE &bull; 7 ROUNDS</p>
+        <h1>MOVIE<br>GUESS</h1>
+
+        <p class="hero-desc">
+          Watch iconic movie clips, test your cinema knowledge, and name the film before time runs out. Choose your difficulty from full scenes to intense 10-second cuts.
+        </p>
+
+        <div class="hero-actions">
+          <button id="start-button">&#9654; Play</button>
+          <button id="rules-button">&#9432; How to Play</button>
+        </div>
+      </div>
+
+      <div class="hero-controls">
+        <button class="slide-arrow" id="prev-slide">&#10094;</button>
+        <div class="slide-dots" id="slide-dots">
+          <span class="slide-dot active" data-index="0"></span>
+          <span class="slide-dot" data-index="1"></span>
+          <span class="slide-dot" data-index="2"></span>
+          <span class="slide-dot" data-index="3"></span>
+          <span class="slide-dot" data-index="4"></span>
+          <span class="slide-dot" data-index="5"></span>
+        </div>
+        <button class="slide-arrow" id="next-slide">&#10095;</button>
+      </div>
+    </main>
+
+    <footer>
+      <p>hihu</p>
+    </footer>
+  </div>
+
+  <div class="modal-overlay" id="setup-modal">
+    <div class="modal-box">
+      <button class="close-modal" id="close-modal">&times;</button>
+      <h2>Game Setup</h2>
+
+      <div class="setup-group">
+        <h3>Select Difficulty</h3>
+        <div class="option-grid mode-grid" id="mode-options">
+          <button type="button" class="option-btn active" data-value="easy">Easy</button>
+          <button type="button" class="option-btn" data-value="medium">Medium</button>
+          <button type="button" class="option-btn" data-value="hard">Hard</button>
+          <button type="button" class="option-btn" data-value="extreme">Extreme</button>
+        </div>
+      </div>
+
+      <div class="setup-group">
+        <h3>Select Genre</h3>
+        <div class="option-grid" id="genre-options">
+          <button type="button" class="option-btn active" data-value="all">All</button>
+          <button type="button" class="option-btn" data-value="action">Action</button>
+          <button type="button" class="option-btn" data-value="animation">Animation</button>
+          <button type="button" class="option-btn" data-value="comedy">Comedy</button>
+          <button type="button" class="option-btn" data-value="fantasy">Fantasy</button>
+          <button type="button" class="option-btn" data-value="horror">Horror</button>
+          <button type="button" class="option-btn" data-value="mystery">Mystery</button>
+          <button type="button" class="option-btn" data-value="romance">Romance</button>
+          <button type="button" class="option-btn" data-value="scifi">Sci-Fi</button>
+          <button type="button" class="option-btn" data-value="thriller">Thriller</button>
+        </div>
+      </div>
+
+      <button id="confirm-play">START GAME</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="rules-modal">
+    <div class="modal-box">
+      <button class="close-modal" id="close-rules">&times;</button>
+      <h2>How to Play</h2>
+      <ul class="rules-list">
+        <li><strong>7 Rounds:</strong> Guess the correct movie title from each video clip.</li>
+        <li><strong>Easy:</strong> Popular movies with full-length clips.</li>
+        <li><strong>Medium:</strong> Popular movies with 30-second mid-clip cuts.</li>
+        <li><strong>Hard:</strong> Popular movies with 10-second mid-clip cuts.</li>
+        <li><strong>Extreme:</strong> Mix of popular and hidden gems with 10-second cuts.</li>
+        <li><strong>Controls:</strong> Click the video to pause/play, or press Skip if you are stuck.</li>
+      </ul>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

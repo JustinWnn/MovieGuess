@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Guess - Play</title>
+  <link rel="stylesheet" href="guess.css">
+</head>
+<body>
+
+  <main class="guess-wrapper">
+    <div class="top-bar">
+      <div class="badge" id="round-display">Round 1 / 7</div>
+      <div class="badge score-badge" id="score-display">Score: 0</div>
+    </div>
+
+    <div class="video-container">
+      <div id="movie-video"></div>
+      <div class="video-shield paused" id="video-shield">
+        <span class="pause-indicator" id="pause-indicator">CLICK TO PLAY</span>
+      </div>
+    </div>
+
+    <form class="answer-form" id="answer-form">
+      <div class="input-wrapper">
+        <input type="text" id="guess-input" placeholder="Type a movie title..." autocomplete="off" required>
+        <ul class="suggestions-list" id="suggestions-list"></ul>
+      </div>
+      <button type="submit" id="submit-btn">GUESS</button>
+      <button type="button" id="skip-btn">SKIP</button>
+    </form>
+
+    <p id="feedback-msg"></p>
+  </main>
+
+  <div class="result-overlay" id="result-modal">
+    <div class="result-box">
+      <h2>Game Over</h2>
+      <p class="final-score" id="final-score">Your Score: 0 / 7</p>
+      <div class="result-actions">
+        <button id="play-again-btn">PLAY AGAIN</button>
+        <button id="home-btn">HOME</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="guess.js"></script>
+</body>
+</html>
