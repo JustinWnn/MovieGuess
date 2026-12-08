@@ -28,7 +28,7 @@ html, body {
   right: 0;
   z-index: 20;
   display: flex;
-  justify-content: flex-start;
+  justify-content: space-between;
   align-items: center;
   padding: 28px 6%;
 }
@@ -56,6 +56,61 @@ html, body {
   font-size: 1.4rem;
   font-weight: 800;
   letter-spacing: 0.5px;
+  color: #f8fafc;
+}
+
+.auth-trigger-btn {
+  padding: 10px 22px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #090d16;
+  background-color: #facc15;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.2s;
+}
+
+.auth-trigger-btn:hover {
+  background-color: #eab308;
+  transform: translateY(-2px);
+}
+
+.user-profile-pill {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px 6px 8px;
+  background-color: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+
+.user-profile-pill:hover {
+  border-color: #facc15;
+  background-color: rgba(30, 41, 59, 0.9);
+}
+
+.user-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background-color: #facc15;
+  color: #090d16;
+  font-weight: 800;
+  font-size: 0.9rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-transform: uppercase;
+}
+
+.user-name-label {
+  font-size: 0.95rem;
+  font-weight: 600;
   color: #f8fafc;
 }
 
@@ -272,6 +327,10 @@ footer {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.7);
 }
 
+.auth-box, .profile-box {
+  max-width: 420px;
+}
+
 .close-modal {
   position: absolute;
   top: 18px;
@@ -293,6 +352,165 @@ footer {
   color: #facc15;
   margin-bottom: 24px;
   text-align: center;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 24px;
+  margin-top: 8px;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 12px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #94a3b8;
+  background-color: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.auth-tab.active {
+  background-color: #facc15;
+  border-color: #facc15;
+  color: #0f172a;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.form-field label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #cbd5e1;
+}
+
+.form-field input {
+  padding: 14px 16px;
+  font-size: 1rem;
+  color: #f8fafc;
+  background-color: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-field input:focus {
+  border-color: #facc15;
+}
+
+.auth-error {
+  min-height: 20px;
+  font-size: 0.9rem;
+  color: #f87171;
+  text-align: center;
+}
+
+.auth-submit-btn {
+  padding: 15px;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #090d16;
+  background-color: #4ade80;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s, transform 0.2s;
+}
+
+.auth-submit-btn:hover {
+  background-color: #22c55e;
+  transform: translateY(-2px);
+}
+
+.profile-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.profile-avatar-lg {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background-color: #facc15;
+  color: #090d16;
+  font-size: 2rem;
+  font-weight: 900;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-transform: uppercase;
+}
+
+.profile-header h2 {
+  margin-bottom: 0;
+  color: #f8fafc;
+  font-size: 1.6rem;
+}
+
+.profile-stats {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.stat-card {
+  flex: 1;
+  background-color: #0f172a;
+  border: 2px solid #334155;
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.stat-value {
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #facc15;
+}
+
+.stat-label {
+  font-size: 0.85rem;
+  color: #94a3b8;
+}
+
+.logout-btn {
+  width: 100%;
+  padding: 14px;
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: #f8fafc;
+  background-color: #ef4444;
+  border: none;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.logout-btn:hover {
+  background-color: #dc2626;
 }
 
 .setup-group {

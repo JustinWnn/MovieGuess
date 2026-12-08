@@ -1,8 +1,13 @@
 const API_KEY = '7357eb72a10e8c8e33e558ac4cf6a8c9';
+const SUPABASE_URL = 'https://fxhgzvmlkrsrlsaecgxd.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_d7XE4Yj7wrlNXmb1HA6PWw_v_jEcAz8';
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
 const BASE_URL = 'https://api.themoviedb.org/3';
 const TOTAL_ROUNDS = 7;
 const STORAGE_KEY = 'movieGuessState';
 const HISTORY_KEY = 'movieGuessPlayedIds';
+const CURRENT_USER_KEY = 'movieGuessCurrentUser';
 
 const genreMap = {
   all: '',
@@ -25,6 +30,7 @@ let roundMovies = [];
 let backupMovies = [];
 let currentRound = 0;
 let score = 0;
+let statsRecorded = false;
 let isTransitioning = false;
 let searchTimeout;
 let highlightedIndex = -1;
@@ -49,6 +55,21 @@ const resultModal = document.getElementById('result-modal');
 const finalScore = document.getElementById('final-score');
 const playAgainBtn = document.getElementById('play-again-btn');
 const homeBtn = document.getElementById('home-btn');
+
+async function recordUserStats() {
+  if (statsRecorded) return;
+  statsRecorded = true;
+
+  const currentUser = localStorage.getItem(CURRENT_USER_KEY);
+  if (!currentUser) return;
+
+  try {
+    await db.rpc('increment_user_stats', {
+      p_username: currentUser,
+      p_score: score
+    });
+  } catch (e) {}
+}
 
 function getPlayedIds() {
   try {
@@ -92,7 +113,8 @@ function saveGameState() {
     roundMovies,
     backupMovies,
     currentRound,
-    score
+    score,
+    statsRecorded
   };
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
@@ -113,6 +135,7 @@ function loadGameState() {
       backupMovies = Array.isArray(state.backupMovies) ? state.backupMovies : [];
       currentRound = state.currentRound || 0;
       score = state.score || 0;
+      statsRecorded = Boolean(state.statsRecorded);
       return true;
     }
   } catch (e) {
@@ -451,6 +474,8 @@ function loadRound(index) {
 }
 
 function showGameOver() {
+  recordUserStats();
+  saveGameState();
   setControlsDisabled(true);
   roundDisplay.textContent = `Round ${roundMovies.length} / ${roundMovies.length}`;
   scoreDisplay.textContent = `Score: ${score}`;
