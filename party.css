@@ -17,7 +17,6 @@ body {
   min-height: 100vh;
 }
 
-/* SIDEBAR KIRI */
 .players-sidebar {
   background-color: #0f172a;
   border-right: 2px solid #1e293b;
@@ -184,7 +183,6 @@ body {
   background-color: #ef4444;
 }
 
-/* AREA UTAMA KANAN */
 .party-stage {
   padding: 24px 36px;
   display: flex;
@@ -218,7 +216,6 @@ body {
   color: #4ade80;
 }
 
-/* TIMELINE 0 - 5 - 10 - 20 - 30 */
 .timeline-wrapper {
   width: 100%;
   max-width: 820px;
@@ -272,7 +269,6 @@ body {
   background-color: rgba(255, 255, 255, 0.35);
 }
 
-/* VIDEO PLAYER */
 .party-video-container {
   position: relative;
   width: 100%;
@@ -283,6 +279,10 @@ body {
   overflow: hidden;
   border: 2px solid #334155;
   box-shadow: 0 12px 35px rgba(0, 0, 0, 0.65);
+}
+
+.party-video-container.lobby-active {
+  overflow: visible;
 }
 
 .party-video-container iframe {
@@ -309,6 +309,7 @@ body {
   position: absolute;
   inset: 0;
   background-color: rgba(9, 13, 22, 0.9);
+  border-radius: 12px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -325,6 +326,95 @@ body {
 
 .lobby-overlay p {
   color: #cbd5e1;
+}
+
+.host-settings-panel {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.host-setting-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.host-setting-group label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+}
+
+.custom-select {
+  position: relative;
+  min-width: 145px;
+}
+
+.custom-select-trigger {
+  width: 100%;
+  padding: 10px 14px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #f8fafc;
+  background-color: #1e293b;
+  border: 2px solid #334155;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.custom-select-trigger:hover,
+.custom-select.open .custom-select-trigger {
+  border-color: #facc15;
+}
+
+.custom-select-menu {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow-y: auto;
+  background-color: #0f172a;
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  list-style: none;
+  z-index: 50;
+  display: none;
+  box-shadow: 0 -10px 25px rgba(0, 0, 0, 0.75);
+}
+
+.custom-select.open .custom-select-menu {
+  display: block;
+}
+
+.custom-select-menu li {
+  padding: 9px 14px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  border-bottom: 1px solid #1e293b;
+}
+
+.custom-select-menu li:last-child {
+  border-bottom: none;
+}
+
+.custom-select-menu li:hover,
+.custom-select-menu li.active {
+  background-color: #facc15;
+  color: #090d16;
 }
 
 .start-party-btn {
@@ -356,7 +446,6 @@ body {
   color: #4ade80;
 }
 
-/* INPUT GUESS */
 .party-input-row {
   display: flex;
   gap: 10px;
@@ -441,7 +530,6 @@ body {
   text-align: center;
 }
 
-/* MODAL RESULT */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -524,5 +612,109 @@ body {
 @media (max-width: 860px) {
   .party-layout {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .players-sidebar {
+    border-right: none;
+    border-bottom: 2px solid #1e293b;
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .room-header-card {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .room-code-row {
+    gap: 8px;
+  }
+
+  .copy-room-btn {
+    width: auto;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+  }
+
+  .room-meta {
+    width: 100%;
+    text-align: left;
+    font-size: 0.75rem;
+  }
+
+  .players-count-label {
+    display: none;
+  }
+
+  .players-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    gap: 8px;
+  }
+
+  .player-card {
+    flex: 0 0 auto;
+    min-width: 145px;
+    padding: 8px 10px;
+  }
+
+  .player-card-avatar {
+    width: 30px;
+    height: 30px;
+    font-size: 0.8rem;
+  }
+
+  .player-name {
+    font-size: 0.85rem;
+    max-width: 85px;
+  }
+
+  .player-score {
+    font-size: 0.75rem;
+  }
+
+  .leave-room-btn {
+    padding: 8px 12px;
+    font-size: 0.82rem;
+  }
+
+  .party-stage {
+    padding: 14px;
+    justify-content: flex-start;
+  }
+
+  .party-video-container.lobby-active {
+    aspect-ratio: auto;
+    min-height: 295px;
+  }
+
+  .lobby-overlay,
+  .round-reveal-overlay {
+    position: relative;
+    min-height: 295px;
+    padding: 18px 14px;
+    gap: 10px;
+    overflow: visible;
+  }
+
+  .lobby-overlay h2 {
+    font-size: 1.35rem;
+  }
+
+  .lobby-overlay p {
+    font-size: 0.88rem;
+  }
+
+  .start-party-btn {
+    padding: 12px 24px;
+    font-size: 0.98rem;
   }
 }

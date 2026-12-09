@@ -50,6 +50,13 @@ const podiumList = document.getElementById('podium-list');
 const partyPlayAgainBtn = document.getElementById('party-play-again-btn');
 const partyHomeBtn = document.getElementById('party-home-btn');
 
+const hostSettingsPanel = document.getElementById('host-settings-panel');
+const hostModeSelect = document.getElementById('host-mode-select');
+const hostGenreSelect = document.getElementById('host-genre-select');
+
+let backupPool = [];
+let activeVideoIdLoaded = '';
+let handlingVideoError = false;
 let currentUser = null;
 let roomData = null;
 let isHost = false;
@@ -148,6 +155,9 @@ function initYouTubePlayer() {
           syncPlayingRound(roomData);
         }
       },
+      onError: () => {
+        handlePartyBrokenVideo();
+      },
       onStateChange: (event) => {
         if (event.data === YT.PlayerState.PLAYING && !clipConfigured && roomData) {
           const duration = player.getDuration();
@@ -233,12 +243,39 @@ function renderPlayersSidebar(room) {
   });
 }
 
+async function handlePartyBrokenVideo() {
+  if (!roomData || roomData.status !== 'playing' || handlingVideoError) return;
+  handlingVideoError = true;
+
+  partyFeedbackMsg.style.color = '#facc15';
+  partyFeedbackMsg.textContent = 'Video unavailable in your region, switching movie...';
+
+  if (isHost) {
+    const rIdx = roomData.current_round || 0;
+    const updatedMovies = [...(roomData.movies || [])];
+
+    if (backupPool.length > 0) {
+      updatedMovies[rIdx] = backupPool.shift();
+      await db
+        .from('party_rooms')
+        .update({
+          movies: updatedMovies,
+          round_started_at: new Date().toISOString()
+        })
+        .eq('room_code', roomCode);
+    } else {
+      await advanceToRevealOrNext();
+    }
+  }
+}
+
 async function fetchPartyMovies(mode, genre) {
   const genreQuery = genreMap[genre] ? `&with_genres=${genreMap[genre]}` : '';
   const usedIds = new Set();
   const pool = [];
+  const targetPool = TOTAL_ROUNDS + 6;
 
-  for (let attempt = 0; attempt < 5 && pool.length < TOTAL_ROUNDS; attempt++) {
+  for (let attempt = 0; attempt < 6 && pool.length < targetPool; attempt++) {
     let url = '';
     if (mode === 'extreme') {
       const page = Math.floor(Math.random() * 20) + 1;
@@ -253,14 +290,18 @@ async function fetchPartyMovies(mode, genre) {
     const candidates = (data.results || []).sort(() => Math.random() - 0.5);
 
     for (const movie of candidates) {
-      if (pool.length >= TOTAL_ROUNDS) break;
+      if (pool.length >= targetPool) break;
       if (usedIds.has(movie.id)) continue;
       usedIds.add(movie.id);
 
       const vRes = await fetch(`${BASE_URL}/movie/${movie.id}/videos?api_key=${API_KEY}`);
       const vData = await vRes.json();
       const yt = (vData.results || []).filter(v => v.site === 'YouTube');
-      const clip = yt.find(v => v.type === 'Clip') || yt.find(v => v.type === 'Teaser') || yt.find(v => v.type === 'Trailer');
+      const clip =
+        yt.find(v => v.type === 'Trailer' && v.official) ||
+        yt.find(v => v.type === 'Trailer') ||
+        yt.find(v => v.type === 'Teaser') ||
+        yt.find(v => v.type === 'Clip');
 
       if (clip) {
         const oembed = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${clip.key}&format=json`);
@@ -336,6 +377,7 @@ function syncPlayingRound(room) {
 
   const movies = room.movies || [];
   const rIdx = room.current_round || 0;
+  const currentMovie = movies[rIdx];
   partyRoundDisplay.textContent = `ROUND ${rIdx + 1} / ${movies.length}`;
 
   const me = (room.players || []).find(p => p.username === currentUser);
@@ -344,30 +386,109 @@ function syncPlayingRound(room) {
   partyGuessInput.disabled = alreadyGuessed;
   partySubmitBtn.disabled = alreadyGuessed;
 
-  if (activeRoundLoaded !== rIdx && movies[rIdx] && isPlayerReady) {
+  if (currentMovie && isPlayerReady && (activeRoundLoaded !== rIdx || activeVideoIdLoaded !== currentMovie.videoId)) {
     activeRoundLoaded = rIdx;
+    activeVideoIdLoaded = currentMovie.videoId;
+    handlingVideoError = false;
     roundAdvancing = false;
     clipConfigured = false;
     partyGuessInput.value = '';
     partyFeedbackMsg.textContent = '';
-    player.loadVideoById(movies[rIdx].videoId);
+    player.loadVideoById(currentMovie.videoId);
     if (!alreadyGuessed) partyGuessInput.focus();
   }
 
   startRoundTimer(room);
 }
 
-function handleRoomUpdate(room) {
-  roomData = room;
-  isHost = room.host_username === currentUser;
+const customModeSelect = document.getElementById('custom-mode-select');
+const modeTrigger = document.getElementById('mode-trigger');
+const modeMenu = document.getElementById('mode-menu');
 
-  roomCodeDisplay.textContent = room.room_code;
-  roomMetaDisplay.textContent = `Mode: ${room.mode} • Genre: ${room.genre}`;
-  renderPlayersSidebar(room);
+const customGenreSelect = document.getElementById('custom-genre-select');
+const genreTrigger = document.getElementById('genre-trigger');
+const genreMenu = document.getElementById('genre-menu');
 
-  if (room.status === 'waiting') {
+function syncCustomSelectUI(triggerEl, menuEl, value) {
+  const items = menuEl.querySelectorAll('li');
+  let label = value;
+  items.forEach(li => {
+    const isMatch = li.getAttribute('data-value') === value;
+    li.classList.toggle('active', isMatch);
+    if (isMatch) label = li.textContent;
+  });
+  triggerEl.innerHTML = `${label} &#9662;`;
+}
+
+modeTrigger.addEventListener('click', (e) => {
+  e.stopPropagation();
+  customGenreSelect.classList.remove('open');
+  customModeSelect.classList.toggle('open');
+});
+
+genreTrigger.addEventListener('click', (e) => {
+  e.stopPropagation();
+  customModeSelect.classList.remove('open');
+  customGenreSelect.classList.toggle('open');
+});
+
+modeMenu.querySelectorAll('li').forEach(li => {
+  li.addEventListener('click', async () => {
+    const val = li.getAttribute('data-value');
+    customModeSelect.classList.remove('open');
+    syncCustomSelectUI(modeTrigger, modeMenu, val);
+    if (isHost && db) {
+      await db.from('party_rooms').update({ mode: val }).eq('room_code', roomCode);
+    }
+  });
+});
+
+genreMenu.querySelectorAll('li').forEach(li => {
+  li.addEventListener('click', async () => {
+    const val = li.getAttribute('data-value');
+    customGenreSelect.classList.remove('open');
+    syncCustomSelectUI(genreTrigger, genreMenu, val);
+    if (isHost && db) {
+      await db.from('party_rooms').update({ genre: val }).eq('room_code', roomCode);
+    }
+  });
+});
+
+document.addEventListener('click', () => {
+  customModeSelect.classList.remove('open');
+  customGenreSelect.classList.remove('open');
+});
+
+function handleRoomUpdate(incomingRoom) {
+  if (!incomingRoom) return;
+
+  const mergedRoom = {
+    ...(roomData || {}),
+    ...incomingRoom,
+    players: Array.isArray(incomingRoom.players) && incomingRoom.players.length > 0
+      ? incomingRoom.players
+      : (roomData && Array.isArray(roomData.players) ? roomData.players : []),
+    movies: Array.isArray(incomingRoom.movies) && incomingRoom.movies.length > 0
+      ? incomingRoom.movies
+      : (roomData && Array.isArray(roomData.movies) ? roomData.movies : [])
+  };
+
+  roomData = mergedRoom;
+  isHost = mergedRoom.host_username === currentUser;
+
+  roomCodeDisplay.textContent = mergedRoom.room_code;
+  roomMetaDisplay.textContent = `Mode: ${mergedRoom.mode} • Genre: ${mergedRoom.genre}`;
+  renderPlayersSidebar(mergedRoom);
+
+  const videoContainer = document.querySelector('.party-video-container');
+  if (videoContainer) {
+    videoContainer.classList.toggle('lobby-active', mergedRoom.status === 'waiting');
+  }
+
+  if (mergedRoom.status === 'waiting') {
     if (timerInterval) clearInterval(timerInterval);
     activeRoundLoaded = -1;
+    activeVideoIdLoaded = '';
     timelineFill.style.width = '0%';
     partyRoundDisplay.textContent = 'LOBBY';
     lobbyOverlay.style.display = 'flex';
@@ -376,31 +497,51 @@ function handleRoomUpdate(room) {
     partyGuessInput.disabled = true;
     partySubmitBtn.disabled = true;
 
+    syncCustomSelectUI(modeTrigger, modeMenu, mergedRoom.mode || 'easy');
+    syncCustomSelectUI(genreTrigger, genreMenu, mergedRoom.genre || 'all');
+
     if (isHost) {
       lobbyTitle.textContent = 'You are the Host!';
-      lobbySubtitle.textContent = 'Start the game whenever all players have joined.';
+      lobbySubtitle.textContent = 'Adjust difficulty or genre below, then start the game.';
+      hostSettingsPanel.style.display = 'flex';
       startPartyBtn.style.display = 'inline-block';
     } else {
       lobbyTitle.textContent = 'Waiting for Host to Start...';
       lobbySubtitle.textContent = 'Get ready! 30 seconds per round.';
+      hostSettingsPanel.style.display = 'none';
       startPartyBtn.style.display = 'none';
     }
-  } else if (room.status === 'playing') {
-    syncPlayingRound(room);
-  } else if (room.status === 'reveal') {
+  } else if (mergedRoom.status === 'playing') {
+    syncPlayingRound(mergedRoom);
+  } else if (mergedRoom.status === 'reveal') {
     if (timerInterval) clearInterval(timerInterval);
     partyGuessInput.disabled = true;
     partySubmitBtn.disabled = true;
-    const movie = (room.movies || [])[room.current_round];
+    partySuggestionsList.classList.remove('active');
+
+    const rIdx = mergedRoom.current_round || 0;
+    const movie = (mergedRoom.movies || [])[rIdx];
+    const me = (mergedRoom.players || []).find(p => p.username === currentUser);
+    const didAnswer = me && me.guessed_round === rIdx;
+
     revealMovieTitle.textContent = movie ? movie.answer.toUpperCase() : '';
+
+    if (!didAnswer) {
+      revealNextMsg.textContent = 'Time is up! Not answered (+0 pts)';
+      partyFeedbackMsg.style.color = '#f87171';
+      partyFeedbackMsg.textContent = 'Not answered! +0 pts';
+    } else {
+      revealNextMsg.textContent = 'Next round starting soon...';
+    }
+
     roundRevealOverlay.style.display = 'flex';
-  } else if (room.status === 'finished') {
+  } else if (mergedRoom.status === 'finished') {
     if (timerInterval) clearInterval(timerInterval);
     if (isPlayerReady) player.stopVideo();
     partyGuessInput.disabled = true;
     partySubmitBtn.disabled = true;
 
-    const sorted = [...(room.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+    const sorted = [...(mergedRoom.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
     podiumList.innerHTML = '';
     sorted.forEach((p, idx) => {
       const row = document.createElement('div');
@@ -419,13 +560,16 @@ startPartyBtn.addEventListener('click', async () => {
   startPartyBtn.disabled = true;
   startPartyBtn.textContent = 'LOADING MOVIES...';
 
-  const movies = await fetchPartyMovies(roomData.mode, roomData.genre);
-  if (movies.length === 0) {
+  const fetchedPool = await fetchPartyMovies(roomData.mode, roomData.genre);
+  if (fetchedPool.length === 0) {
     alert('Failed to load movies. Try again.');
     startPartyBtn.disabled = false;
     startPartyBtn.textContent = 'START PARTY GAME';
     return;
   }
+
+  const movies = fetchedPool.slice(0, TOTAL_ROUNDS);
+  backupPool = fetchedPool.slice(TOTAL_ROUNDS);
 
   const resetPlayers = (roomData.players || []).map(p => ({
     ...p,

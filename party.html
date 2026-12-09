@@ -54,8 +54,44 @@
           <div id="lobby-overlay" class="lobby-overlay">
             <h2 id="lobby-title">Waiting for Host to Start...</h2>
             <p id="lobby-subtitle">Share the room code with your friends!</p>
+
+            <div id="host-settings-panel" class="host-settings-panel" style="display: none;">
+              <div class="host-setting-group">
+                <label>Difficulty</label>
+                <div class="custom-select" id="custom-mode-select">
+                  <button type="button" class="custom-select-trigger" id="mode-trigger">Easy &#9662;</button>
+                  <ul class="custom-select-menu" id="mode-menu">
+                    <li data-value="easy">Easy</li>
+                    <li data-value="medium">Medium</li>
+                    <li data-value="hard">Hard</li>
+                    <li data-value="extreme">Extreme</li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="host-setting-group">
+                <label>Genre</label>
+                <div class="custom-select" id="custom-genre-select">
+                  <button type="button" class="custom-select-trigger" id="genre-trigger">All &#9662;</button>
+                  <ul class="custom-select-menu" id="genre-menu">
+                    <li data-value="all">All</li>
+                    <li data-value="action">Action</li>
+                    <li data-value="animation">Animation</li>
+                    <li data-value="comedy">Comedy</li>
+                    <li data-value="fantasy">Fantasy</li>
+                    <li data-value="horror">Horror</li>
+                    <li data-value="mystery">Mystery</li>
+                    <li data-value="romance">Romance</li>
+                    <li data-value="scifi">Sci-Fi</li>
+                    <li data-value="thriller">Thriller</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+
             <button type="button" id="start-party-btn" class="start-party-btn" style="display: none;">START PARTY GAME</button>
           </div>
+
           <div id="round-reveal-overlay" class="round-reveal-overlay" style="display: none;">
             <span class="reveal-eyebrow">THE MOVIE WAS</span>
             <h2 id="reveal-movie-title">MOVIE TITLE</h2>
