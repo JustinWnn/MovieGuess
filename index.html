@@ -18,7 +18,7 @@
       <div class="header-auth">
         <button id="open-auth-btn" class="auth-trigger-btn">Sign In</button>
         <div id="user-profile-pill" class="user-profile-pill" style="display: none;">
-          <span class="user-avatar" id="user-avatar">U</span>
+          <div class="user-avatar" id="user-avatar">U</div>
           <span class="user-name-label" id="user-name-label">User</span>
         </div>
       </div>
@@ -145,26 +145,59 @@
   <div class="modal-overlay" id="profile-modal">
     <div class="modal-box profile-box">
       <button class="close-modal" id="close-profile">&times;</button>
-      <div class="profile-header">
-        <div class="profile-avatar-lg" id="profile-avatar-lg">U</div>
-        <h2 id="profile-username">Username</h2>
-      </div>
-      <div class="profile-stats">
-        <div class="stat-card">
-          <span class="stat-value" id="stat-games">0</span>
-          <span class="stat-label">Games Played</span>
+
+      <div id="profile-view-section">
+        <button type="button" id="edit-profile-btn" class="edit-profile-btn">&#9998; Edit</button>
+
+        <div class="profile-header">
+          <div class="profile-avatar-lg" id="profile-avatar-lg">U</div>
+          <h2 id="profile-username">Username</h2>
         </div>
-        <div class="stat-card">
-          <span class="stat-value" id="stat-score">0</span>
-          <span class="stat-label">Total Score</span>
+
+        <div class="profile-stats-vertical">
+          <div class="stat-row">
+            <span class="stat-label-sketch">Games Played</span>
+            <span class="stat-value-sketch" id="stat-games">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label-sketch">Total Answer Right</span>
+            <span class="stat-value-sketch" id="stat-correct">0</span>
+          </div>
+          <div class="stat-row">
+            <span class="stat-label-sketch">Best Genre</span>
+            <span class="stat-value-sketch" id="stat-genre">-</span>
+          </div>
         </div>
+
+        <button type="button" id="logout-btn" class="logout-btn">SIGN OUT</button>
       </div>
-      <button type="button" id="logout-btn" class="logout-btn">SIGN OUT</button>
+
+      <form id="profile-edit-section" class="profile-edit-form" style="display: none;">
+        <h2>Edit Profile</h2>
+
+        <div class="edit-avatar-picker">
+          <div class="profile-avatar-lg" id="edit-avatar-preview">U</div>
+          <label for="edit-avatar-input" class="upload-avatar-label">Change Photo</label>
+          <input type="file" id="edit-avatar-input" accept="image/*" hidden>
+        </div>
+
+        <div class="form-field">
+          <label for="edit-username-input">Name</label>
+          <input type="text" id="edit-username-input" placeholder="Enter new name" required autocomplete="off">
+        </div>
+
+        <p id="edit-profile-error" class="auth-error"></p>
+
+        <div class="edit-actions">
+          <button type="button" id="cancel-edit-btn" class="cancel-edit-btn">CANCEL</button>
+          <button type="submit" id="save-profile-btn" class="save-profile-btn">SAVE</button>
+        </div>
+      </form>
     </div>
   </div>
 
-  <script src="https://fxhgzvmlkrsrlsaecgxd.supabase.co"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
   <script src="script.js"></script>
-  
 </body>
 </html>
