@@ -1,6 +1,7 @@
 const API_KEY = '7357eb72a10e8c8e33e558ac4cf6a8c9';
 const BASE_URL = 'https://api.themoviedb.org/3';
 const TOTAL_ROUNDS = 7;
+const MAX_TRIES = 3;
 const STORAGE_KEY = 'movieGuessState';
 const HISTORY_KEY = 'movieGuessPlayedIds';
 
@@ -25,6 +26,7 @@ let roundMovies = [];
 let backupMovies = [];
 let currentRound = 0;
 let score = 0;
+let triesLeft = MAX_TRIES;
 let statsRecorded = false;
 let isTransitioning = false;
 let searchTimeout;
@@ -37,6 +39,7 @@ let clipConfigured = false;
 let clipMonitorInterval = null;
 
 const roundDisplay = document.getElementById('round-display');
+const livesDisplay = document.getElementById('lives-display');
 const scoreDisplay = document.getElementById('score-display');
 const videoShield = document.getElementById('video-shield');
 const pauseIndicator = document.getElementById('pause-indicator');
@@ -50,6 +53,13 @@ const resultModal = document.getElementById('result-modal');
 const finalScore = document.getElementById('final-score');
 const playAgainBtn = document.getElementById('play-again-btn');
 const homeBtn = document.getElementById('home-btn');
+
+function updateLivesDisplay() {
+  if (!livesDisplay) return;
+  const filled = '♥'.repeat(Math.max(0, triesLeft));
+  const empty = '♡'.repeat(Math.max(0, MAX_TRIES - triesLeft));
+  livesDisplay.textContent = `Tries: ${filled} ${empty}`.trim();
+}
 
 function getPlayedIds() {
   try {
@@ -94,6 +104,7 @@ function saveGameState() {
     backupMovies,
     currentRound,
     score,
+    triesLeft,
     statsRecorded
   };
   sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -115,6 +126,7 @@ function loadGameState() {
       backupMovies = Array.isArray(state.backupMovies) ? state.backupMovies : [];
       currentRound = state.currentRound || 0;
       score = state.score || 0;
+      triesLeft = typeof state.triesLeft === 'number' ? state.triesLeft : MAX_TRIES;
       statsRecorded = Boolean(state.statsRecorded);
       return true;
     }
@@ -149,7 +161,7 @@ function handleBrokenVideo() {
   }
 
   if (currentRound < roundMovies.length) {
-    loadRound(currentRound);
+    loadRound(currentRound, true);
   } else {
     showGameOver();
   }
@@ -176,7 +188,7 @@ function initYouTubePlayer() {
           if (currentRound >= roundMovies.length) {
             showGameOver();
           } else {
-            loadRound(currentRound);
+            loadRound(currentRound, false);
           }
         }
       },
@@ -256,11 +268,12 @@ async function initGame() {
   if (loadGameState()) {
     roundDisplay.textContent = `Round ${Math.min(currentRound + 1, roundMovies.length)} / ${roundMovies.length}`;
     scoreDisplay.textContent = `Score: ${score}`;
+    updateLivesDisplay();
     if (isPlayerReady) {
       if (currentRound >= roundMovies.length) {
         showGameOver();
       } else {
-        loadRound(currentRound);
+        loadRound(currentRound, false);
       }
     }
     return;
@@ -269,6 +282,7 @@ async function initGame() {
   feedbackMsg.style.color = "#facc15";
   feedbackMsg.textContent = "Loading movie scenes...";
   setControlsDisabled(true);
+  updateLivesDisplay();
 
   const genreQuery = genreMap[genreParam] ? `&with_genres=${genreMap[genreParam]}` : '';
   const playedIds = new Set(getPlayedIds());
@@ -322,7 +336,7 @@ async function initGame() {
     if (roundMovies.length > 0) {
       saveGameState();
       if (isPlayerReady) {
-        loadRound(0);
+        loadRound(0, true);
       }
     } else {
       feedbackMsg.style.color = "#f87171";
@@ -334,6 +348,80 @@ async function initGame() {
   }
 }
 
+const STOP_WORDS = new Set(['the', 'of', 'and', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'with', 'by']);
+
+function stemWord(word) {
+  if (word.length <= 3) return word;
+  if (word.endsWith('ies') && word.length > 4) return word.slice(0, -3) + 'y';
+  if (word.endsWith('es') && word.length > 4) return word.slice(0, -2);
+  if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+function normalizeTitle(str) {
+  return str
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bvol\.?\s*/g, 'volume ')
+    .replace(/\bpt\.?\s*/g, 'part ')
+    .replace(/\bii\b/g, '2')
+    .replace(/\biii\b/g, '3')
+    .replace(/\biv\b/g, '4')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(stemWord)
+    .join(' ');
+}
+
+function getSimilarity(a, b) {
+  if (a === b) return 1;
+  if (!a.length || !b.length) return 0;
+
+  const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(
+        matrix[i - 1][j] + 1,
+        matrix[i][j - 1] + 1,
+        matrix[i - 1][j - 1] + cost
+      );
+    }
+  }
+
+  const maxLen = Math.max(a.length, b.length);
+  return (maxLen - matrix[a.length][b.length]) / maxLen;
+}
+
+function extractNumbers(str) {
+  return (str.match(/\d+/g) || []).join(',');
+}
+
+function isTokenFuzzyMatch(userNorm, answerNorm) {
+  if (userNorm === answerNorm) return true;
+
+  if (extractNumbers(userNorm) !== extractNumbers(answerNorm)) {
+    return false;
+  }
+
+  const userWords = userNorm.split(' ').filter(Boolean);
+  const answerWords = answerNorm.split(' ').filter(Boolean);
+
+  if (userWords.length !== answerWords.length) {
+    return false;
+  }
+
+  return userWords.every((uWord, idx) => {
+    const aWord = answerWords[idx];
+    if (uWord === aWord) return true;
+    if (aWord.length < 5) return false;
+    return getSimilarity(uWord, aWord) >= 0.8;
+  });
+}
+
 async function fetchSuggestions(query) {
   if (query.length < 2) {
     hideSuggestions();
@@ -341,10 +429,58 @@ async function fetchSuggestions(query) {
   }
 
   try {
-    const searchUrl = `${BASE_URL}/search/movie?api_key=${API_KEY}&language=en-US&query=${encodeURIComponent(query)}&page=1`;
-    const res = await fetch(searchUrl);
-    const data = await res.json();
-    renderSuggestions(data.results.slice(0, 6));
+    const cleanQuery = query.replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleanQuery) {
+      hideSuggestions();
+      return;
+    }
+
+    const rawWords = cleanQuery.toLowerCase().split(' ').filter(Boolean);
+    const significantWords = rawWords.filter(w => !STOP_WORDS.has(w) && w.length >= 2);
+    const searchTerms = new Set([cleanQuery]);
+
+    significantWords.forEach(w => searchTerms.add(w));
+    if (significantWords.length > 1) {
+      searchTerms.add(significantWords.join(' '));
+    }
+
+    const requests = Array.from(searchTerms).map(term =>
+      fetch(`${BASE_URL}/search/movie?api_key=${API_KEY}&language=en-US&query=${encodeURIComponent(term)}&page=1`)
+        .then(res => res.json())
+        .then(data => data.results || [])
+        .catch(() => [])
+    );
+
+    const allResults = (await Promise.all(requests)).flat();
+    const uniqueMap = new Map();
+    allResults.forEach(movie => {
+      if (movie && movie.id && !uniqueMap.has(movie.id)) {
+        uniqueMap.set(movie.id, movie);
+      }
+    });
+
+    const normQueryWords = (significantWords.length > 0 ? significantWords : rawWords).map(stemWord);
+
+    const scoredMovies = Array.from(uniqueMap.values()).map(movie => {
+      const normTitleWords = normalizeTitle(movie.title).split(' ');
+      const matchCount = normQueryWords.filter(qw =>
+        normTitleWords.some(tw => tw.startsWith(qw) || (qw.length >= 5 && getSimilarity(qw, tw) >= 0.8))
+      ).length;
+
+      return { movie, matchCount };
+    });
+
+    const filtered = scoredMovies.filter(item => item.matchCount > 0);
+    const finalPool = filtered.length > 0 ? filtered : scoredMovies;
+
+    finalPool.sort((a, b) => {
+      if (b.matchCount !== a.matchCount) {
+        return b.matchCount - a.matchCount;
+      }
+      return (b.movie.popularity || 0) - (a.movie.popularity || 0);
+    });
+
+    renderSuggestions(finalPool.slice(0, 6).map(item => item.movie));
   } catch (error) {
     hideSuggestions();
   }
@@ -437,16 +573,21 @@ function setControlsDisabled(disabled) {
   skipBtn.disabled = disabled;
 }
 
-function loadRound(index) {
+function loadRound(index, resetTries = true) {
   isTransitioning = false;
   clipConfigured = false;
   clipStart = 0;
   clipEnd = 0;
+  if (resetTries) {
+    triesLeft = MAX_TRIES;
+  }
+  saveGameState();
   setControlsDisabled(false);
   hideSuggestions();
   addPlayedId(roundMovies[index].id);
   roundDisplay.textContent = `Round ${index + 1} / ${roundMovies.length}`;
   scoreDisplay.textContent = `Score: ${score}`;
+  updateLivesDisplay();
   player.loadVideoById(roundMovies[index].videoId);
   guessInput.value = "";
   feedbackMsg.textContent = "";
@@ -473,9 +614,10 @@ function showGameOver() {
 
 function nextRound() {
   currentRound++;
+  triesLeft = MAX_TRIES;
   saveGameState();
   if (currentRound < roundMovies.length) {
-    loadRound(currentRound);
+    loadRound(currentRound, true);
   } else {
     showGameOver();
   }
@@ -486,10 +628,14 @@ answerForm.addEventListener('submit', (e) => {
   if (isTransitioning) return;
 
   hideSuggestions();
-  const userGuess = guessInput.value.trim().toLowerCase();
-  const correctAnswer = roundMovies[currentRound].answer.trim().toLowerCase();
+  const rawGuess = guessInput.value.trim();
+  if (!rawGuess) return;
 
-  if (userGuess === correctAnswer) {
+  const userGuess = normalizeTitle(rawGuess);
+  const correctAnswer = normalizeTitle(roundMovies[currentRound].answer);
+  const isMatch = isTokenFuzzyMatch(userGuess, correctAnswer);
+
+  if (isMatch) {
     isTransitioning = true;
     setControlsDisabled(true);
     score++;
@@ -499,8 +645,23 @@ answerForm.addEventListener('submit', (e) => {
     
     setTimeout(nextRound, 1500);
   } else {
-    feedbackMsg.style.color = "#f87171";
-    feedbackMsg.textContent = "Salah, coba pilih judul yang tepat atau klik Skip!";
+    triesLeft--;
+    updateLivesDisplay();
+    saveGameState();
+
+    if (triesLeft <= 0) {
+      isTransitioning = true;
+      setControlsDisabled(true);
+      const correctTitle = roundMovies[currentRound].answer.toUpperCase();
+      feedbackMsg.style.color = "#f87171";
+      feedbackMsg.textContent = `Kesempatan habis! Jawabannya: ${correctTitle}`;
+      setTimeout(nextRound, 1800);
+    } else {
+      feedbackMsg.style.color = "#f87171";
+      feedbackMsg.textContent = `Salah! Sisa ${triesLeft} kesempatan lagi.`;
+      guessInput.value = "";
+      guessInput.focus();
+    }
   }
 });
 
