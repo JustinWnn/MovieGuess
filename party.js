@@ -589,8 +589,43 @@ copyRoomBtn.addEventListener('click', () => {
   setTimeout(() => { copyRoomBtn.textContent = 'Copy Invite Link'; }, 2000);
 });
 
-leaveRoomBtn.addEventListener('click', () => { window.location.href = 'index.html'; });
-partyHomeBtn.addEventListener('click', () => { window.location.href = 'index.html'; });
+async function handleLeaveRoom() {
+  if (!roomData || !currentUser || !db) {
+    window.location.href = 'index.html';
+    return;
+  }
+
+  const remainingPlayers = (roomData.players || []).filter(p => p.username !== currentUser);
+
+  if (remainingPlayers.length === 0) {
+    await db
+      .from('party_rooms')
+      .delete()
+      .eq('room_code', roomCode);
+  } else {
+    const newHost = remainingPlayers.some(p => p.is_host)
+      ? roomData.host_username
+      : remainingPlayers[0].username;
+
+    const updatedPlayers = remainingPlayers.map(p => ({
+      ...p,
+      is_host: p.username === newHost
+    }));
+
+    await db
+      .from('party_rooms')
+      .update({
+        host_username: newHost,
+        players: updatedPlayers
+      })
+      .eq('room_code', roomCode);
+  }
+
+  window.location.href = 'index.html';
+}
+
+leaveRoomBtn.addEventListener('click', handleLeaveRoom);
+partyHomeBtn.addEventListener('click', handleLeaveRoom);
 
 async function initPartyRoom() {
   currentUser = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
