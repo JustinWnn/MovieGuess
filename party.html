@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Guess - Party Room</title>
+  <link rel="stylesheet" href="party.css">
+</head>
+<body>
+
+  <div class="party-layout">
+    <aside class="players-sidebar">
+      <div class="room-header-card">
+        <div class="room-code-row">
+          <span class="room-label">ROOM CODE</span>
+          <span class="room-code-text" id="room-code-display">------</span>
+        </div>
+        <button type="button" id="copy-room-btn" class="copy-room-btn">Copy Invite Link</button>
+        <div class="room-meta" id="room-meta-display">Mode: - &bull; Genre: -</div>
+      </div>
+
+      <div class="players-count-label" id="players-count-label">Players (0 / 10)</div>
+
+      <div class="players-list" id="players-list"></div>
+
+      <button type="button" id="leave-room-btn" class="leave-room-btn">Leave Room</button>
+    </aside>
+
+    <main class="party-stage">
+      <div class="stage-top-bar">
+        <span class="round-pill" id="party-round-display">LOBBY</span>
+        <span class="pts-hint" id="pts-hint-display">Fast guess = up to 1000 pts!</span>
+      </div>
+
+      <div class="timeline-wrapper">
+        <div class="timeline-labels">
+          <span>0</span>
+          <span>5</span>
+          <span>10</span>
+          <span>20</span>
+          <span>30</span>
+        </div>
+        <div class="timeline-track">
+          <div class="timeline-fill" id="timeline-fill"></div>
+          <div class="timeline-tick" style="left: 16.66%;"></div>
+          <div class="timeline-tick" style="left: 33.33%;"></div>
+          <div class="timeline-tick" style="left: 66.66%;"></div>
+        </div>
+      </div>
+
+      <div class="party-video-container">
+        <div id="party-movie-video"></div>
+        <div class="party-video-shield" id="party-video-shield">
+          <div id="lobby-overlay" class="lobby-overlay">
+            <h2 id="lobby-title">Waiting for Host to Start...</h2>
+            <p id="lobby-subtitle">Share the room code with your friends!</p>
+            <button type="button" id="start-party-btn" class="start-party-btn" style="display: none;">START PARTY GAME</button>
+          </div>
+          <div id="round-reveal-overlay" class="round-reveal-overlay" style="display: none;">
+            <span class="reveal-eyebrow">THE MOVIE WAS</span>
+            <h2 id="reveal-movie-title">MOVIE TITLE</h2>
+            <p id="reveal-next-msg">Next round starting soon...</p>
+          </div>
+        </div>
+      </div>
+
+      <form id="party-answer-form" class="party-input-row">
+        <div class="input-wrapper">
+          <ul class="suggestions-list" id="party-suggestions-list"></ul>
+          <input type="text" id="party-guess-input" placeholder="Type the movie title..." autocomplete="off" disabled>
+        </div>
+        <button type="submit" id="party-submit-btn" disabled>Guess</button>
+      </form>
+
+      <div id="party-feedback-msg" class="party-feedback-msg"></div>
+    </main>
+  </div>
+
+  <div class="modal-overlay" id="party-result-modal">
+    <div class="modal-box">
+      <h2>Party Results</h2>
+      <div id="podium-list" class="podium-list"></div>
+      <div class="modal-actions">
+        <button type="button" id="party-play-again-btn" style="display: none;">Play Again</button>
+        <button type="button" id="party-home-btn">Back to Home</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="auth.js"></script>
+  <script src="party.js"></script>
+</body>
+</html>

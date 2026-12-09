@@ -1,0 +1,666 @@
+const API_KEY = '7357eb72a10e8c8e33e558ac4cf6a8c9';
+const BASE_URL = 'https://api.themoviedb.org/3';
+const TOTAL_ROUNDS = 7;
+const ROUND_DURATION = 30;
+
+const genreMap = {
+  all: '',
+  action: 28,
+  animation: 16,
+  comedy: 35,
+  fantasy: 14,
+  horror: 27,
+  mystery: 9648,
+  romance: 10749,
+  scifi: 878,
+  thriller: 53
+};
+
+const STOP_WORDS = new Set(['the', 'of', 'and', 'a', 'an', 'in', 'on', 'at', 'to', 'for', 'with', 'by']);
+
+const params = new URLSearchParams(window.location.search);
+const roomCode = (params.get('room') || '').toUpperCase();
+
+const roomCodeDisplay = document.getElementById('room-code-display');
+const copyRoomBtn = document.getElementById('copy-room-btn');
+const roomMetaDisplay = document.getElementById('room-meta-display');
+const playersCountLabel = document.getElementById('players-count-label');
+const playersList = document.getElementById('players-list');
+const leaveRoomBtn = document.getElementById('leave-room-btn');
+
+const partyRoundDisplay = document.getElementById('party-round-display');
+const ptsHintDisplay = document.getElementById('pts-hint-display');
+const timelineFill = document.getElementById('timeline-fill');
+const lobbyOverlay = document.getElementById('lobby-overlay');
+const lobbyTitle = document.getElementById('lobby-title');
+const lobbySubtitle = document.getElementById('lobby-subtitle');
+const startPartyBtn = document.getElementById('start-party-btn');
+const roundRevealOverlay = document.getElementById('round-reveal-overlay');
+const revealMovieTitle = document.getElementById('reveal-movie-title');
+const revealNextMsg = document.getElementById('reveal-next-msg');
+
+const partyAnswerForm = document.getElementById('party-answer-form');
+const partyGuessInput = document.getElementById('party-guess-input');
+const partySuggestionsList = document.getElementById('party-suggestions-list');
+const partySubmitBtn = document.getElementById('party-submit-btn');
+const partyFeedbackMsg = document.getElementById('party-feedback-msg');
+
+const partyResultModal = document.getElementById('party-result-modal');
+const podiumList = document.getElementById('podium-list');
+const partyPlayAgainBtn = document.getElementById('party-play-again-btn');
+const partyHomeBtn = document.getElementById('party-home-btn');
+
+let currentUser = null;
+let roomData = null;
+let isHost = false;
+let player = null;
+let isPlayerReady = false;
+let activeRoundLoaded = -1;
+let clipStart = 0;
+let clipEnd = 0;
+let clipConfigured = false;
+let timerInterval = null;
+let roundAdvancing = false;
+let searchTimeout;
+let highlightedIndex = -1;
+
+function stemWord(word) {
+  if (word.length <= 3) return word;
+  if (word.endsWith('ies') && word.length > 4) return word.slice(0, -3) + 'y';
+  if (word.endsWith('es') && word.length > 4) return word.slice(0, -2);
+  if (word.endsWith('s') && !word.endsWith('ss')) return word.slice(0, -1);
+  return word;
+}
+
+function normalizeTitle(str) {
+  return str
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bvol\.?\s*/g, 'volume ')
+    .replace(/\bpt\.?\s*/g, 'part ')
+    .replace(/\bii\b/g, '2')
+    .replace(/\biii\b/g, '3')
+    .replace(/\biv\b/g, '4')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(stemWord)
+    .join(' ');
+}
+
+function getSimilarity(a, b) {
+  if (a === b) return 1;
+  if (!a.length || !b.length) return 0;
+  const matrix = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 0; j <= b.length; j++) matrix[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(matrix[i - 1][j] + 1, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost);
+    }
+  }
+  const maxLen = Math.max(a.length, b.length);
+  return (maxLen - matrix[a.length][b.length]) / maxLen;
+}
+
+function extractNumbers(str) {
+  return (str.match(/\d+/g) || []).join(',');
+}
+
+function isTokenFuzzyMatch(userNorm, answerNorm) {
+  if (userNorm === answerNorm) return true;
+  if (extractNumbers(userNorm) !== extractNumbers(answerNorm)) return false;
+  const userWords = userNorm.split(' ').filter(Boolean);
+  const answerWords = answerNorm.split(' ').filter(Boolean);
+  if (userWords.length !== answerWords.length) return false;
+  return userWords.every((uWord, idx) => {
+    const aWord = answerWords[idx];
+    if (uWord === aWord) return true;
+    if (aWord.length < 5) return false;
+    return getSimilarity(uWord, aWord) >= 0.8;
+  });
+}
+
+function calculatePointsByElapsed(elapsedSec) {
+  if (elapsedSec <= 5) return 1000;
+  if (elapsedSec <= 10) return 750;
+  if (elapsedSec <= 20) return 500;
+  return 250;
+}
+
+function initYouTubePlayer() {
+  if (player) return;
+  player = new YT.Player('party-movie-video', {
+    playerVars: {
+      autoplay: 1,
+      controls: 0,
+      disablekb: 1,
+      fs: 0,
+      iv_load_policy: 3,
+      modestbranding: 1,
+      rel: 0,
+      playsinline: 1
+    },
+    events: {
+      onReady: () => {
+        isPlayerReady = true;
+        if (roomData && roomData.status === 'playing') {
+          syncPlayingRound(roomData);
+        }
+      },
+      onStateChange: (event) => {
+        if (event.data === YT.PlayerState.PLAYING && !clipConfigured && roomData) {
+          const duration = player.getDuration();
+          if (duration > 0) {
+            clipConfigured = true;
+            if (roomData.mode === 'medium') {
+              const mid = duration / 2;
+              clipStart = Math.max(0, mid - 15);
+              clipEnd = Math.min(duration, clipStart + 30);
+              player.seekTo(clipStart, true);
+            } else if (roomData.mode === 'hard' || roomData.mode === 'extreme') {
+              const mid = duration / 2;
+              clipStart = Math.max(0, mid - 5);
+              clipEnd = Math.min(duration, clipStart + 10);
+              player.seekTo(clipStart, true);
+            } else {
+              clipStart = 0;
+              clipEnd = duration;
+            }
+          }
+        } else if (event.data === YT.PlayerState.ENDED) {
+          player.seekTo(clipStart, true);
+          player.playVideo();
+        }
+      }
+    }
+  });
+}
+
+window.onYouTubeIframeAPIReady = initYouTubePlayer;
+if (window.YT && window.YT.Player) {
+  initYouTubePlayer();
+}
+
+function renderPlayersSidebar(room) {
+  const players = Array.isArray(room.players) ? room.players : [];
+  playersCountLabel.textContent = `Players (${players.length} / ${room.max_players})`;
+  playersList.innerHTML = '';
+
+  const sorted = [...players].sort((a, b) => (b.score || 0) - (a.score || 0));
+
+  sorted.forEach(p => {
+    const hasGuessedCurrent = room.status === 'playing' && p.guessed_round === room.current_round;
+    const card = document.createElement('div');
+    card.className = `player-card ${hasGuessedCurrent ? 'guessed' : ''}`;
+
+    const avatarDiv = document.createElement('div');
+    avatarDiv.className = 'player-card-avatar';
+    if (p.avatar_url) {
+      avatarDiv.innerHTML = `<img src="${p.avatar_url}" alt="Avatar">`;
+    } else {
+      avatarDiv.textContent = (p.username || 'U').charAt(0);
+    }
+
+    const infoDiv = document.createElement('div');
+    infoDiv.className = 'player-card-info';
+
+    const nameRow = document.createElement('div');
+    nameRow.className = 'player-name-row';
+
+    const nameSpan = document.createElement('span');
+    nameSpan.className = 'player-name';
+    nameSpan.textContent = p.username;
+    nameRow.appendChild(nameSpan);
+
+    if (p.is_host || p.username === room.host_username) {
+      const hostTag = document.createElement('span');
+      hostTag.className = 'host-badge';
+      hostTag.textContent = 'Host';
+      nameRow.appendChild(hostTag);
+    }
+
+    const scoreDiv = document.createElement('div');
+    scoreDiv.className = 'player-score';
+    scoreDiv.textContent = `${p.score || 0} pts ${hasGuessedCurrent ? '• Guessed ✓' : ''}`;
+
+    infoDiv.appendChild(nameRow);
+    infoDiv.appendChild(scoreDiv);
+
+    card.appendChild(avatarDiv);
+    card.appendChild(infoDiv);
+    playersList.appendChild(card);
+  });
+}
+
+async function fetchPartyMovies(mode, genre) {
+  const genreQuery = genreMap[genre] ? `&with_genres=${genreMap[genre]}` : '';
+  const usedIds = new Set();
+  const pool = [];
+
+  for (let attempt = 0; attempt < 5 && pool.length < TOTAL_ROUNDS; attempt++) {
+    let url = '';
+    if (mode === 'extreme') {
+      const page = Math.floor(Math.random() * 20) + 1;
+      url = `${BASE_URL}/discover/movie?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=100&page=${page}${genreQuery}`;
+    } else {
+      const page = Math.floor(Math.random() * 6) + 1;
+      url = `${BASE_URL}/discover/movie?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=2500&page=${page}${genreQuery}`;
+    }
+
+    const res = await fetch(url);
+    const data = await res.json();
+    const candidates = (data.results || []).sort(() => Math.random() - 0.5);
+
+    for (const movie of candidates) {
+      if (pool.length >= TOTAL_ROUNDS) break;
+      if (usedIds.has(movie.id)) continue;
+      usedIds.add(movie.id);
+
+      const vRes = await fetch(`${BASE_URL}/movie/${movie.id}/videos?api_key=${API_KEY}`);
+      const vData = await vRes.json();
+      const yt = (vData.results || []).filter(v => v.site === 'YouTube');
+      const clip = yt.find(v => v.type === 'Clip') || yt.find(v => v.type === 'Teaser') || yt.find(v => v.type === 'Trailer');
+
+      if (clip) {
+        const oembed = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${clip.key}&format=json`);
+        if (oembed.ok) {
+          pool.push({ id: movie.id, videoId: clip.key, answer: movie.title });
+        }
+      }
+    }
+  }
+  return pool;
+}
+
+function startRoundTimer(room) {
+  if (timerInterval) clearInterval(timerInterval);
+  const startMs = new Date(room.round_started_at).getTime();
+
+  timerInterval = setInterval(async () => {
+    const elapsedSec = Math.max(0, (Date.now() - startMs) / 1000);
+    const pct = Math.min(100, (elapsedSec / ROUND_DURATION) * 100);
+    timelineFill.style.width = `${pct}%`;
+
+    const currentPts = calculatePointsByElapsed(elapsedSec);
+    ptsHintDisplay.textContent = `Current Reward: +${currentPts} pts (${Math.max(0, Math.ceil(ROUND_DURATION - elapsedSec))}s)`;
+
+    if (isPlayerReady && clipConfigured && clipEnd > 0) {
+      if (player.getPlayerState() === YT.PlayerState.PLAYING && player.getCurrentTime() >= clipEnd) {
+        player.seekTo(clipStart, true);
+      }
+    }
+
+    const players = Array.isArray(roomData.players) ? roomData.players : [];
+    const everyoneGuessed = players.length > 0 && players.every(p => p.guessed_round === roomData.current_round);
+
+    if ((elapsedSec >= ROUND_DURATION || everyoneGuessed) && isHost && !roundAdvancing) {
+      roundAdvancing = true;
+      clearInterval(timerInterval);
+      await advanceToRevealOrNext();
+    }
+  }, 200);
+}
+
+async function advanceToRevealOrNext() {
+  const movie = roomData.movies[roomData.current_round];
+  await db
+    .from('party_rooms')
+    .update({ status: 'reveal' })
+    .eq('room_code', roomCode);
+
+  setTimeout(async () => {
+    const nextIdx = roomData.current_round + 1;
+    if (nextIdx < roomData.movies.length) {
+      await db
+        .from('party_rooms')
+        .update({
+          status: 'playing',
+          current_round: nextIdx,
+          round_started_at: new Date().toISOString()
+        })
+        .eq('room_code', roomCode);
+    } else {
+      await db
+        .from('party_rooms')
+        .update({ status: 'finished' })
+        .eq('room_code', roomCode);
+    }
+  }, 3000);
+}
+
+function syncPlayingRound(room) {
+  lobbyOverlay.style.display = 'none';
+  roundRevealOverlay.style.display = 'none';
+  partyResultModal.classList.remove('active');
+
+  const movies = room.movies || [];
+  const rIdx = room.current_round || 0;
+  partyRoundDisplay.textContent = `ROUND ${rIdx + 1} / ${movies.length}`;
+
+  const me = (room.players || []).find(p => p.username === currentUser);
+  const alreadyGuessed = me && me.guessed_round === rIdx;
+
+  partyGuessInput.disabled = alreadyGuessed;
+  partySubmitBtn.disabled = alreadyGuessed;
+
+  if (activeRoundLoaded !== rIdx && movies[rIdx] && isPlayerReady) {
+    activeRoundLoaded = rIdx;
+    roundAdvancing = false;
+    clipConfigured = false;
+    partyGuessInput.value = '';
+    partyFeedbackMsg.textContent = '';
+    player.loadVideoById(movies[rIdx].videoId);
+    if (!alreadyGuessed) partyGuessInput.focus();
+  }
+
+  startRoundTimer(room);
+}
+
+function handleRoomUpdate(room) {
+  roomData = room;
+  isHost = room.host_username === currentUser;
+
+  roomCodeDisplay.textContent = room.room_code;
+  roomMetaDisplay.textContent = `Mode: ${room.mode} • Genre: ${room.genre}`;
+  renderPlayersSidebar(room);
+
+  if (room.status === 'waiting') {
+    if (timerInterval) clearInterval(timerInterval);
+    activeRoundLoaded = -1;
+    timelineFill.style.width = '0%';
+    partyRoundDisplay.textContent = 'LOBBY';
+    lobbyOverlay.style.display = 'flex';
+    roundRevealOverlay.style.display = 'none';
+    partyResultModal.classList.remove('active');
+    partyGuessInput.disabled = true;
+    partySubmitBtn.disabled = true;
+
+    if (isHost) {
+      lobbyTitle.textContent = 'You are the Host!';
+      lobbySubtitle.textContent = 'Start the game whenever all players have joined.';
+      startPartyBtn.style.display = 'inline-block';
+    } else {
+      lobbyTitle.textContent = 'Waiting for Host to Start...';
+      lobbySubtitle.textContent = 'Get ready! 30 seconds per round.';
+      startPartyBtn.style.display = 'none';
+    }
+  } else if (room.status === 'playing') {
+    syncPlayingRound(room);
+  } else if (room.status === 'reveal') {
+    if (timerInterval) clearInterval(timerInterval);
+    partyGuessInput.disabled = true;
+    partySubmitBtn.disabled = true;
+    const movie = (room.movies || [])[room.current_round];
+    revealMovieTitle.textContent = movie ? movie.answer.toUpperCase() : '';
+    roundRevealOverlay.style.display = 'flex';
+  } else if (room.status === 'finished') {
+    if (timerInterval) clearInterval(timerInterval);
+    if (isPlayerReady) player.stopVideo();
+    partyGuessInput.disabled = true;
+    partySubmitBtn.disabled = true;
+
+    const sorted = [...(room.players || [])].sort((a, b) => (b.score || 0) - (a.score || 0));
+    podiumList.innerHTML = '';
+    sorted.forEach((p, idx) => {
+      const row = document.createElement('div');
+      row.className = `podium-row ${idx === 0 ? 'top-1' : ''}`;
+      row.innerHTML = `<span>#${idx + 1} ${p.username}</span><span>${p.score || 0} pts</span>`;
+      podiumList.appendChild(row);
+    });
+
+    partyPlayAgainBtn.style.display = isHost ? 'block' : 'none';
+    partyResultModal.classList.add('active');
+  }
+}
+
+startPartyBtn.addEventListener('click', async () => {
+  if (!isHost || !roomData) return;
+  startPartyBtn.disabled = true;
+  startPartyBtn.textContent = 'LOADING MOVIES...';
+
+  const movies = await fetchPartyMovies(roomData.mode, roomData.genre);
+  if (movies.length === 0) {
+    alert('Failed to load movies. Try again.');
+    startPartyBtn.disabled = false;
+    startPartyBtn.textContent = 'START PARTY GAME';
+    return;
+  }
+
+  const resetPlayers = (roomData.players || []).map(p => ({
+    ...p,
+    score: 0,
+    guessed_round: -1
+  }));
+
+  await db
+    .from('party_rooms')
+    .update({
+      status: 'playing',
+      current_round: 0,
+      round_started_at: new Date().toISOString(),
+      movies,
+      players: resetPlayers
+    })
+    .eq('room_code', roomCode);
+
+  startPartyBtn.disabled = false;
+  startPartyBtn.textContent = 'START PARTY GAME';
+});
+
+partyPlayAgainBtn.addEventListener('click', async () => {
+  if (!isHost || !roomData) return;
+  const resetPlayers = (roomData.players || []).map(p => ({
+    ...p,
+    score: 0,
+    guessed_round: -1
+  }));
+  await db
+    .from('party_rooms')
+    .update({
+      status: 'waiting',
+      current_round: 0,
+      movies: [],
+      players: resetPlayers
+    })
+    .eq('room_code', roomCode);
+});
+
+partyAnswerForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!roomData || roomData.status !== 'playing') return;
+
+  partySuggestionsList.classList.remove('active');
+  const rawGuess = partyGuessInput.value.trim();
+  if (!rawGuess) return;
+
+  const rIdx = roomData.current_round;
+  const currentMovie = roomData.movies[rIdx];
+  if (!currentMovie) return;
+
+  const isMatch = isTokenFuzzyMatch(normalizeTitle(rawGuess), normalizeTitle(currentMovie.answer));
+
+  if (isMatch) {
+    partyGuessInput.disabled = true;
+    partySubmitBtn.disabled = true;
+
+    const elapsedSec = Math.max(0, (Date.now() - new Date(roomData.round_started_at).getTime()) / 1000);
+    const earned = calculatePointsByElapsed(elapsedSec);
+
+    partyFeedbackMsg.style.color = '#4ade80';
+    partyFeedbackMsg.textContent = `Correct! +${earned} pts! Waiting for other players...`;
+
+    const { data: latestRoom } = await db
+      .from('party_rooms')
+      .select('players')
+      .eq('room_code', roomCode)
+      .single();
+
+    if (latestRoom) {
+      const updatedPlayers = (latestRoom.players || []).map(p => {
+        if (p.username === currentUser && p.guessed_round !== rIdx) {
+          return {
+            ...p,
+            score: (p.score || 0) + earned,
+            guessed_round: rIdx
+          };
+        }
+        return p;
+      });
+
+      await db
+        .from('party_rooms')
+        .update({ players: updatedPlayers })
+        .eq('room_code', roomCode);
+    }
+  } else {
+    partyFeedbackMsg.style.color = '#f87171';
+    partyFeedbackMsg.textContent = 'Wrong movie title! Try again before time runs out!';
+    partyGuessInput.value = '';
+    partyGuessInput.focus();
+  }
+});
+
+async function fetchPartySuggestions(query) {
+  if (query.length < 2) {
+    partySuggestionsList.classList.remove('active');
+    return;
+  }
+
+  try {
+    const cleanQuery = query.replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    const rawWords = cleanQuery.toLowerCase().split(' ').filter(Boolean);
+    const significantWords = rawWords.filter(w => !STOP_WORDS.has(w) && w.length >= 2);
+    const searchTerms = new Set([cleanQuery]);
+    significantWords.forEach(w => searchTerms.add(w));
+
+    const requests = Array.from(searchTerms).map(term =>
+      fetch(`${BASE_URL}/search/movie?api_key=${API_KEY}&language=en-US&query=${encodeURIComponent(term)}&page=1`)
+        .then(res => res.json())
+        .then(data => data.results || [])
+        .catch(() => [])
+    );
+
+    const allResults = (await Promise.all(requests)).flat();
+    const uniqueMap = new Map();
+    allResults.forEach(m => { if (m && m.id && !uniqueMap.has(m.id)) uniqueMap.set(m.id, m); });
+
+    const normQueryWords = (significantWords.length > 0 ? significantWords : rawWords).map(stemWord);
+    const scored = Array.from(uniqueMap.values()).map(movie => {
+      const normTitleWords = normalizeTitle(movie.title).split(' ');
+      const matchCount = normQueryWords.filter(qw =>
+        normTitleWords.some(tw => tw.startsWith(qw) || (qw.length >= 5 && getSimilarity(qw, tw) >= 0.8))
+      ).length;
+      return { movie, matchCount };
+    });
+
+    const filtered = scored.filter(i => i.matchCount > 0);
+    const pool = filtered.length > 0 ? filtered : scored;
+    pool.sort((a, b) => (b.matchCount !== a.matchCount ? b.matchCount - a.matchCount : (b.movie.popularity || 0) - (a.movie.popularity || 0)));
+
+    partySuggestionsList.innerHTML = '';
+    highlightedIndex = -1;
+    pool.slice(0, 6).forEach(({ movie }) => {
+      const li = document.createElement('li');
+      const year = movie.release_date ? movie.release_date.split('-')[0] : '';
+      li.innerHTML = `<span>${movie.title}</span><span>${year}</span>`;
+      li.addEventListener('click', () => {
+        partyGuessInput.value = movie.title;
+        partySuggestionsList.classList.remove('active');
+        partyGuessInput.focus();
+      });
+      partySuggestionsList.appendChild(li);
+    });
+
+    partySuggestionsList.classList.toggle('active', pool.length > 0);
+  } catch (e) {
+    partySuggestionsList.classList.remove('active');
+  }
+}
+
+partyGuessInput.addEventListener('input', () => {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(() => fetchPartySuggestions(partyGuessInput.value.trim()), 250);
+});
+
+copyRoomBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(window.location.href);
+  copyRoomBtn.textContent = 'Copied!';
+  setTimeout(() => { copyRoomBtn.textContent = 'Copy Invite Link'; }, 2000);
+});
+
+leaveRoomBtn.addEventListener('click', () => { window.location.href = 'index.html'; });
+partyHomeBtn.addEventListener('click', () => { window.location.href = 'index.html'; });
+
+async function initPartyRoom() {
+  currentUser = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+  if (!currentUser) {
+    alert('Please create an account or sign in first to join a Party!');
+    window.location.href = 'index.html';
+    return;
+  }
+
+  if (!roomCode || !db) {
+    window.location.href = 'index.html';
+    return;
+  }
+
+  const { data: room, error } = await db
+    .from('party_rooms')
+    .select('*')
+    .eq('room_code', roomCode)
+    .maybeSingle();
+
+  if (error || !room) {
+    alert('Room not found!');
+    window.location.href = 'index.html';
+    return;
+  }
+
+  const players = Array.isArray(room.players) ? room.players : [];
+  const existingPlayer = players.find(p => p.username === currentUser);
+
+  if (!existingPlayer) {
+    if (players.length >= room.max_players) {
+      alert('Room is already full!');
+      window.location.href = 'index.html';
+      return;
+    }
+
+    const updatedPlayers = [
+      ...players,
+      {
+        username: currentUser,
+        avatar_url: getCurrentAvatar() || '',
+        score: 0,
+        is_host: false,
+        guessed_round: -1
+      }
+    ];
+
+    const { data: updatedRoom } = await db
+      .from('party_rooms')
+      .update({ players: updatedPlayers })
+      .eq('room_code', roomCode)
+      .select()
+      .single();
+
+    handleRoomUpdate(updatedRoom || { ...room, players: updatedPlayers });
+  } else {
+    handleRoomUpdate(room);
+  }
+
+  db.channel(`party-${roomCode}`)
+    .on(
+      'postgres_changes',
+      { event: 'UPDATE', schema: 'public', table: 'party_rooms', filter: `room_code=eq.${roomCode}` },
+      (payload) => {
+        if (payload.new) {
+          handleRoomUpdate(payload.new);
+        }
+      }
+    )
+    .subscribe();
+}
+
+initPartyRoom();

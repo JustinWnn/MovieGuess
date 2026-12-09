@@ -69,10 +69,40 @@
     </footer>
   </div>
 
+  <div class="modal-overlay" id="mode-choice-modal">
+    <div class="modal-box choice-box">
+      <button class="close-modal" id="close-choice">&times;</button>
+      <h2>Choose Mode</h2>
+      <div class="choice-grid">
+        <button type="button" class="choice-card" id="choose-solo-btn">
+          <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="8" r="4"></circle>
+            <path d="M5 20c0-3.87 3.13-7 7-7s7 3.13 7 7"></path>
+          </svg>
+          <span class="choice-title">SOLO</span>
+          <span class="choice-sub">Single Player</span>
+        </button>
+
+        <button type="button" class="choice-card" id="choose-party-btn">
+          <svg class="choice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="7" r="3.5"></circle>
+            <path d="M6.5 20c0-3.04 2.46-5.5 5.5-5.5s5.5 2.46 5.5 5.5"></path>
+            <circle cx="5" cy="9" r="2.5"></circle>
+            <path d="M1.5 20c0-2.21 1.57-4 3.5-4"></path>
+            <circle cx="19" cy="9" r="2.5"></circle>
+            <path d="M22.5 20c0-2.21-1.57-4-3.5-4"></path>
+          </svg>
+          <span class="choice-title">PARTY</span>
+          <span class="choice-sub">Multiplayer Room</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="setup-modal">
     <div class="modal-box">
       <button class="close-modal" id="close-modal">&times;</button>
-      <h2>Game Setup</h2>
+      <h2>Solo Setup</h2>
 
       <div class="setup-group">
         <h3>Select Difficulty</h3>
@@ -104,6 +134,66 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="party-modal">
+    <div class="modal-box">
+      <button class="close-modal" id="close-party">&times;</button>
+
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" id="tab-create-party">Create Room</button>
+        <button type="button" class="auth-tab" id="tab-join-party">Join Room</button>
+      </div>
+
+      <div id="create-party-section">
+        <div class="max-player-box">
+          <h3>MAX PLAYER</h3>
+          <div class="player-stepper">
+            <button type="button" id="dec-player-btn" class="stepper-btn">&minus;</button>
+            <span id="max-player-value" class="stepper-value">10</span>
+            <button type="button" id="inc-player-btn" class="stepper-btn">+</button>
+          </div>
+        </div>
+
+        <div class="setup-group">
+          <h3>Select Difficulty</h3>
+          <div class="option-grid mode-grid" id="party-mode-options">
+            <button type="button" class="option-btn active" data-value="easy">Easy</button>
+            <button type="button" class="option-btn" data-value="medium">Medium</button>
+            <button type="button" class="option-btn" data-value="hard">Hard</button>
+            <button type="button" class="option-btn" data-value="extreme">Extreme</button>
+          </div>
+        </div>
+
+        <div class="setup-group">
+          <h3>Genre</h3>
+          <div class="option-grid" id="party-genre-options">
+            <button type="button" class="option-btn active" data-value="all">All</button>
+            <button type="button" class="option-btn" data-value="action">Action</button>
+            <button type="button" class="option-btn" data-value="animation">Animation</button>
+            <button type="button" class="option-btn" data-value="comedy">Comedy</button>
+            <button type="button" class="option-btn" data-value="fantasy">Fantasy</button>
+            <button type="button" class="option-btn" data-value="horror">Horror</button>
+            <button type="button" class="option-btn" data-value="mystery">Mystery</button>
+            <button type="button" class="option-btn" data-value="romance">Romance</button>
+            <button type="button" class="option-btn" data-value="scifi">Sci-Fi</button>
+            <button type="button" class="option-btn" data-value="thriller">Thriller</button>
+          </div>
+        </div>
+
+        <p id="party-create-error" class="auth-error"></p>
+        <button type="button" id="confirm-create-party" class="party-action-btn">CREATE</button>
+      </div>
+
+      <form id="join-party-form" class="auth-form" style="display: none;">
+        <div class="form-field">
+          <label for="room-code-input">Room Code</label>
+          <input type="text" id="room-code-input" placeholder="Enter 6-character code (e.g. AB12CD)" maxlength="6" required autocomplete="off" style="text-transform: uppercase; text-align: center; font-size: 1.3rem; letter-spacing: 3px; font-weight: 800;">
+        </div>
+        <p id="party-join-error" class="auth-error"></p>
+        <button type="submit" id="confirm-join-party" class="party-action-btn">JOIN ROOM</button>
+      </form>
+    </div>
+  </div>
+
   <div class="modal-overlay" id="rules-modal">
     <div class="modal-box">
       <button class="close-modal" id="close-rules">&times;</button>
@@ -114,7 +204,7 @@
         <li><strong>Medium:</strong> Popular movies with 30-second mid-clip cuts.</li>
         <li><strong>Hard:</strong> Popular movies with 10-second mid-clip cuts.</li>
         <li><strong>Extreme:</strong> Mix of popular and hidden gems with 10-second cuts.</li>
-        <li><strong>Controls:</strong> Click the video to pause/play, or press Skip if you are stuck.</li>
+        <li><strong>Party Mode:</strong> Race against friends in a 30-second timeline per round!</li>
       </ul>
     </div>
   </div>

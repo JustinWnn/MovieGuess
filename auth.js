@@ -20,6 +20,33 @@ function getCurrentAvatar() {
   return localStorage.getItem(CURRENT_AVATAR_KEY) || '';
 }
 
+function openAuthModalWithMode(mode = 'signup', noticeMessage = '') {
+  const authModal = document.getElementById('auth-modal');
+  const tabSignin = document.getElementById('tab-signin');
+  const tabSignup = document.getElementById('tab-signup');
+  const authForm = document.getElementById('auth-form');
+  const authError = document.getElementById('auth-error');
+  const authSubmitBtn = document.getElementById('auth-submit-btn');
+  const authUsernameInput = document.getElementById('auth-username');
+
+  if (!authModal) return;
+  if (authForm) authForm.reset();
+
+  if (mode === 'signup') {
+    tabSignup.classList.add('active');
+    tabSignin.classList.remove('active');
+    authSubmitBtn.textContent = 'CREATE ACCOUNT';
+  } else {
+    tabSignin.classList.add('active');
+    tabSignup.classList.remove('active');
+    authSubmitBtn.textContent = 'SIGN IN';
+  }
+
+  authError.textContent = noticeMessage;
+  authModal.classList.add('active');
+  if (authUsernameInput) authUsernameInput.focus();
+}
+
 function renderAvatarElement(element, username, avatarUrl) {
   if (!element) return;
   if (avatarUrl) {
