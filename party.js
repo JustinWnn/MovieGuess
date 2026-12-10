@@ -268,7 +268,13 @@ async function handlePartyBrokenVideo() {
 }
 
 async function fetchPartyMovies(mode, genre) {
-  const genreQuery = genreMap[genre] ? `&with_genres=${genreMap[genre]}` : '';
+  const isAnime = genre === 'anime';
+  const endpointType = isAnime ? 'tv' : 'movie';
+  const genreQuery = isAnime
+    ? '&with_genres=16&with_original_language=ja'
+    : (genreMap[genre] ? `&with_genres=${genreMap[genre]}` : '');
+  const selectedGenreId = genreMap[genre];
+
   const usedIds = new Set();
   const pool = [];
   const targetPool = TOTAL_ROUNDS + 6;
@@ -277,7 +283,10 @@ async function fetchPartyMovies(mode, genre) {
     let url = '';
     if (mode === 'extreme') {
       const page = Math.floor(Math.random() * 20) + 1;
-      url = `${BASE_URL}/discover/movie?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=100&page=${page}${genreQuery}`;
+      url = `${BASE_URL}/discover/${endpointType}?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=100&page=${page}${genreQuery}`;
+    } else if (isAnime) {
+      const page = Math.floor(Math.random() * 10) + 1;
+      url = `${BASE_URL}/discover/tv?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=500&page=${page}${genreQuery}`;
     } else {
       const page = Math.floor(Math.random() * 6) + 1;
       url = `${BASE_URL}/discover/movie?api_key=${API_KEY}&language=en-US&sort_by=vote_count.desc&vote_count.gte=2500&page=${page}${genreQuery}`;
@@ -287,24 +296,30 @@ async function fetchPartyMovies(mode, genre) {
     const data = await res.json();
     const candidates = (data.results || []).sort(() => Math.random() - 0.5);
 
-    for (const movie of candidates) {
+    for (const item of candidates) {
       if (pool.length >= targetPool) break;
-      if (usedIds.has(movie.id)) continue;
-      usedIds.add(movie.id);
+      if (usedIds.has(item.id)) continue;
+      if (isAnime && (item.original_language !== 'ja' || !item.genre_ids?.includes(16))) continue;
+      if (!isAnime && selectedGenreId && !item.genre_ids?.includes(selectedGenreId)) continue;
+      usedIds.add(item.id);
 
-      const vRes = await fetch(`${BASE_URL}/movie/${movie.id}/videos?api_key=${API_KEY}`);
+      const title = isAnime ? item.name : item.title;
+      if (!title) continue;
+
+      const vRes = await fetch(`${BASE_URL}/${endpointType}/${item.id}/videos?api_key=${API_KEY}`);
       const vData = await vRes.json();
       const yt = (vData.results || []).filter(v => v.site === 'YouTube');
       const clip =
         yt.find(v => v.type === 'Trailer' && v.official) ||
         yt.find(v => v.type === 'Trailer') ||
+        yt.find(v => v.type === 'Opening Credits') ||
         yt.find(v => v.type === 'Teaser') ||
         yt.find(v => v.type === 'Clip');
 
       if (clip) {
         const oembed = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${clip.key}&format=json`);
         if (oembed.ok) {
-          pool.push({ id: movie.id, videoId: clip.key, answer: movie.title });
+          pool.push({ id: item.id, videoId: clip.key, answer: title });
         }
       }
     }
@@ -678,6 +693,8 @@ async function fetchPartySuggestions(query) {
   }
 
   try {
+    const isAnime = roomData && roomData.genre === 'anime';
+    const searchEndpoint = isAnime ? 'tv' : 'movie';
     const cleanQuery = query.replace(/[^a-zA-Z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
     const rawWords = cleanQuery.toLowerCase().split(' ').filter(Boolean);
     const significantWords = rawWords.filter(w => !STOP_WORDS.has(w) && w.length >= 2);
@@ -685,7 +702,7 @@ async function fetchPartySuggestions(query) {
     significantWords.forEach(w => searchTerms.add(w));
 
     const requests = Array.from(searchTerms).map(term =>
-      fetch(`${BASE_URL}/search/movie?api_key=${API_KEY}&language=en-US&query=${encodeURIComponent(term)}&page=1`)
+      fetch(`${BASE_URL}/search/${searchEndpoint}?api_key=${API_KEY}&language=en-US&query=${encodeURIComponent(term)}&page=1`)
         .then(res => res.json())
         .then(data => data.results || [])
         .catch(() => [])
@@ -693,29 +710,37 @@ async function fetchPartySuggestions(query) {
 
     const allResults = (await Promise.all(requests)).flat();
     const uniqueMap = new Map();
-    allResults.forEach(m => { if (m && m.id && !uniqueMap.has(m.id)) uniqueMap.set(m.id, m); });
+    allResults.forEach(m => {
+      if (m && m.id && !uniqueMap.has(m.id)) {
+        if (!isAnime || (m.original_language === 'ja' && Array.isArray(m.genre_ids) && m.genre_ids.includes(16))) {
+          uniqueMap.set(m.id, m);
+        }
+      }
+    });
 
     const normQueryWords = (significantWords.length > 0 ? significantWords : rawWords).map(stemWord);
-    const scored = Array.from(uniqueMap.values()).map(movie => {
-      const normTitleWords = normalizeTitle(movie.title).split(' ');
+    const scored = Array.from(uniqueMap.values()).map(item => {
+      const displayTitle = isAnime ? item.name : item.title;
+      const normTitleWords = normalizeTitle(displayTitle).split(' ');
       const matchCount = normQueryWords.filter(qw =>
         normTitleWords.some(tw => tw.startsWith(qw) || (qw.length >= 5 && getSimilarity(qw, tw) >= 0.8))
       ).length;
-      return { movie, matchCount };
+      return { item, displayTitle, matchCount };
     });
 
     const filtered = scored.filter(i => i.matchCount > 0);
     const pool = filtered.length > 0 ? filtered : scored;
-    pool.sort((a, b) => (b.matchCount !== a.matchCount ? b.matchCount - a.matchCount : (b.movie.popularity || 0) - (a.movie.popularity || 0)));
+    pool.sort((a, b) => (b.matchCount !== a.matchCount ? b.matchCount - a.matchCount : (b.item.popularity || 0) - (a.item.popularity || 0)));
 
     partySuggestionsList.innerHTML = '';
     highlightedIndex = -1;
-    pool.slice(0, 6).forEach(({ movie }) => {
+    pool.slice(0, 6).forEach(({ item, displayTitle }) => {
       const li = document.createElement('li');
-      const year = movie.release_date ? movie.release_date.split('-')[0] : '';
-      li.innerHTML = `<span>${movie.title}</span><span>${year}</span>`;
+      const rawDate = isAnime ? item.first_air_date : item.release_date;
+      const year = rawDate ? rawDate.split('-')[0] : '';
+      li.innerHTML = `<span>${displayTitle}</span><span>${year}</span>`;
       li.addEventListener('click', () => {
-        partyGuessInput.value = movie.title;
+        partyGuessInput.value = displayTitle;
         partySuggestionsList.classList.remove('active');
         partyGuessInput.focus();
       });
