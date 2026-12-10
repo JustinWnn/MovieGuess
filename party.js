@@ -733,19 +733,78 @@ copyRoomBtn.addEventListener('click', () => {
   setTimeout(() => { copyRoomBtn.textContent = 'Copy Invite Link'; }, 2000);
 });
 
-async function handleLeaveRoom() {
-  if (!roomData || !currentUser || !db) {
-    window.location.href = 'index.html';
+let isLeavingRoom = false;
+
+async function handleLeaveRoom(redirect = true) {
+  if (isLeavingRoom) return;
+  isLeavingRoom = true;
+
+  if (!roomCode || !currentUser || !db) {
+    if (redirect) window.location.href = 'index.html';
     return;
   }
 
+  try {
+    const { data: latestRoom } = await db
+      .from('party_rooms')
+      .select('host_username, players')
+      .eq('room_code', roomCode)
+      .maybeSingle();
+
+    if (latestRoom) {
+      const currentPlayers = Array.isArray(latestRoom.players) ? latestRoom.players : [];
+      const remainingPlayers = currentPlayers.filter(p => p.username !== currentUser);
+
+      if (remainingPlayers.length === 0) {
+        await db
+          .from('party_rooms')
+          .delete()
+          .eq('room_code', roomCode);
+      } else {
+        const newHost = remainingPlayers.some(p => p.is_host)
+          ? latestRoom.host_username
+          : remainingPlayers[0].username;
+
+        const updatedPlayers = remainingPlayers.map(p => ({
+          ...p,
+          is_host: p.username === newHost
+        }));
+
+        await db
+          .from('party_rooms')
+          .update({
+            host_username: newHost,
+            players: updatedPlayers
+          })
+          .eq('room_code', roomCode);
+      }
+    }
+  } catch (e) {
+  }
+
+  if (redirect) {
+    window.location.href = 'index.html';
+  }
+}
+
+function sendLeaveKeepalive() {
+  if (isLeavingRoom || !roomData || !currentUser || typeof SUPABASE_URL === 'undefined' || typeof SUPABASE_ANON_KEY === 'undefined') return;
+  isLeavingRoom = true;
+
   const remainingPlayers = (roomData.players || []).filter(p => p.username !== currentUser);
+  const headers = {
+    'apikey': SUPABASE_ANON_KEY,
+    'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+    'Content-Type': 'application/json',
+    'Prefer': 'return=minimal'
+  };
 
   if (remainingPlayers.length === 0) {
-    await db
-      .from('party_rooms')
-      .delete()
-      .eq('room_code', roomCode);
+    fetch(`${SUPABASE_URL}/rest/v1/party_rooms?room_code=eq.${encodeURIComponent(roomCode)}`, {
+      method: 'DELETE',
+      headers,
+      keepalive: true
+    });
   } else {
     const newHost = remainingPlayers.some(p => p.is_host)
       ? roomData.host_username
@@ -756,20 +815,21 @@ async function handleLeaveRoom() {
       is_host: p.username === newHost
     }));
 
-    await db
-      .from('party_rooms')
-      .update({
+    fetch(`${SUPABASE_URL}/rest/v1/party_rooms?room_code=eq.${encodeURIComponent(roomCode)}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
         host_username: newHost,
         players: updatedPlayers
-      })
-      .eq('room_code', roomCode);
+      }),
+      keepalive: true
+    });
   }
-
-  window.location.href = 'index.html';
 }
 
-leaveRoomBtn.addEventListener('click', handleLeaveRoom);
-partyHomeBtn.addEventListener('click', handleLeaveRoom);
+leaveRoomBtn.addEventListener('click', () => handleLeaveRoom(true));
+partyHomeBtn.addEventListener('click', () => handleLeaveRoom(true));
+window.addEventListener('pagehide', sendLeaveKeepalive);
 
 async function initPartyRoom() {
   currentUser = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
