@@ -379,7 +379,7 @@ function syncPlayingRound(room) {
   partyRoundDisplay.textContent = `ROUND ${rIdx + 1} / ${movies.length}`;
 
   const me = (room.players || []).find(p => p.username === currentUser);
-  const alreadyGuessed = me && me.guessed_round === rIdx;
+  const alreadyGuessed = (me && me.guessed_round === rIdx) || localGuessedRound === rIdx;
 
   partyGuessInput.disabled = alreadyGuessed;
   partySubmitBtn.disabled = alreadyGuessed;
@@ -486,6 +486,7 @@ function handleRoomUpdate(incomingRoom) {
   if (mergedRoom.status === 'waiting') {
     if (timerInterval) clearInterval(timerInterval);
     activeRoundLoaded = -1;
+    localGuessedRound = -1;
     activeVideoIdLoaded = '';
     timelineFill.style.width = '0%';
     partyRoundDisplay.textContent = 'LOBBY';
@@ -608,6 +609,8 @@ partyPlayAgainBtn.addEventListener('click', async () => {
     .eq('room_code', roomCode);
 });
 
+let localGuessedRound = -1;
+
 partyAnswerForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   if (!roomData || roomData.status !== 'playing' || !currentUser || !db) return;
@@ -617,6 +620,8 @@ partyAnswerForm.addEventListener('submit', async (e) => {
   if (!rawGuess) return;
 
   const rIdx = roomData.current_round;
+  if (localGuessedRound === rIdx) return;
+
   const currentMovie = roomData.movies[rIdx];
   if (!currentMovie) return;
 
@@ -630,50 +635,40 @@ partyAnswerForm.addEventListener('submit', async (e) => {
     return;
   }
 
+  localGuessedRound = rIdx;
   partyGuessInput.disabled = true;
   partySubmitBtn.disabled = true;
 
   const elapsedSec = Math.max(0, (Date.now() - new Date(roomData.round_started_at).getTime()) / 1000);
   const basePoints = calculatePointsByElapsed(elapsedSec);
 
-  const { data: latestRoom } = await db
-    .from('party_rooms')
-    .select('players, status, current_round')
-    .eq('room_code', roomCode)
-    .maybeSingle();
-
-  if (!latestRoom || latestRoom.status !== 'playing' || latestRoom.current_round !== rIdx) return;
-
-  const latestPlayers = Array.isArray(latestRoom.players) ? latestRoom.players : [];
-  const me = latestPlayers.find(p => p.username === currentUser);
-  if (!me || me.guessed_round === rIdx) return;
-
-  const alreadyCorrectCount = latestPlayers.filter(p => p.guessed_round === rIdx).length;
-  const penalty = alreadyCorrectCount * 10;
-  const earnedPoints = Math.max(10, basePoints - penalty);
-
-  const updatedPlayers = latestPlayers.map(p => {
-    if (p.username === currentUser) {
-      return {
-        ...p,
-        score: (p.score || 0) + earnedPoints,
-        guessed_round: rIdx
-      };
-    }
-    return p;
+  const { data: rpcRes, error: rpcErr } = await db.rpc('submit_party_guess', {
+    p_room_code: roomCode,
+    p_username: currentUser,
+    p_round: rIdx,
+    p_base_points: basePoints
   });
 
-  await db
-    .from('party_rooms')
-    .update({ players: updatedPlayers })
-    .eq('room_code', roomCode);
+  if (rpcErr || !rpcRes || !rpcRes.ok) {
+    if (!rpcRes || rpcRes.reason !== 'already_guessed') {
+      localGuessedRound = -1;
+      partyGuessInput.disabled = false;
+      partySubmitBtn.disabled = false;
+    }
+    return;
+  }
 
-  const rankLabel = alreadyCorrectCount === 0
+  if (Array.isArray(rpcRes.players)) {
+    roomData.players = rpcRes.players;
+    renderPlayersSidebar(roomData);
+  }
+
+  const rankLabel = rpcRes.rank === 1
     ? '1st to answer!'
-    : `#${alreadyCorrectCount + 1} (-${penalty} speed penalty)`;
+    : `#${rpcRes.rank} (-${rpcRes.penalty} speed penalty)`;
 
   partyFeedbackMsg.style.color = '#4ade80';
-  partyFeedbackMsg.textContent = `Correct! +${earnedPoints} pts (${rankLabel})`;
+  partyFeedbackMsg.textContent = `Correct! +${rpcRes.earned} pts (${rankLabel})`;
 });
 
 async function fetchPartySuggestions(query) {
